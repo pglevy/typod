@@ -1,6 +1,6 @@
 # Plan: Typod backend in Go
 
-Status: **built and tested locally; not deployed yet.**
+Status: **live at https://typod.vercel.app since 2026-12-24.**
 
 > **Changed on 2026-12-24: Vercel instead of Fly.io.** The GroceryGetter Go spike already runs on
 > Vercel, and the account and CLI are set up. The rest of this document is the original Fly.io plan.
@@ -20,7 +20,12 @@ Status: **built and tested locally; not deployed yet.**
 > TypeScript script on the real feeds, all 74 episodes matched in the same order; the only differences
 > were trailing whitespace and entities such as `&#038;`, which Go decodes and the old script didn't.
 >
-> Remaining: deploy (phase 6), and delete the Deno Deploy app (phase 7).
+> Remaining: delete the Deno Deploy app (phase 7), and connect the GitHub repo to the Vercel project so
+> that pushes deploy. So far it has been deployed with `vercel deploy --prod`.
+>
+> Known issue: Vercel may start a separate instance for each simultaneous request, and each new instance
+> fetches every feed. When no artwork is in the CDN cache, one page load fetches all the feeds about
+> once per podcast.
 
 This is also the first Go project; the GroceryGetter migration (see that repo's
 `docs/GO_MIGRATION_PLAN.md`) reuses the setup and deploy pipeline learned here.
