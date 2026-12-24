@@ -4,6 +4,7 @@ package web
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -68,27 +69,27 @@ func (s *server) episodes(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "", snap.Updated, bytes.NewReader(snap.Episodes))
 }
 
-// artwork serves <slug>-48.webp and <slug>-96.webp.
+// artwork serves <feed ID>-48.webp and <feed ID>-96.webp.
 func (s *server) artwork(w http.ResponseWriter, r *http.Request) {
 	file := r.PathValue("file")
 	size := 96
-	slug, ok := strings.CutSuffix(file, "-96.webp")
+	id, ok := strings.CutSuffix(file, "-96.webp")
 	if !ok {
 		size = 48
-		if slug, ok = strings.CutSuffix(file, "-48.webp"); !ok {
+		if id, ok = strings.CutSuffix(file, "-48.webp"); !ok {
 			http.NotFound(w, r)
 			return
 		}
 	}
 
-	snap, err := s.lib.Current()
-	if err != nil {
-		unavailable(w)
+	url, err := s.lib.ImageURL(r.Context(), id)
+	if errors.Is(err, library.ErrNoArtwork) {
+		http.NotFound(w, r)
 		return
 	}
-	url := snap.ImageURL(slug)
-	if url == "" {
-		http.NotFound(w, r)
+	if err != nil {
+		slog.Error("could not find artwork", "err", err)
+		unavailable(w)
 		return
 	}
 	thumb, err := s.lib.Thumbnail(r.Context(), url, size)

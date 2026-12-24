@@ -1,6 +1,7 @@
 package library
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -32,13 +33,27 @@ type host struct {
 	*httptest.Server
 	broken    sync.Map // path to true
 	listReads atomic.Int32
+	aReads    atomic.Int32
+	bReads    atomic.Int32
+}
+
+func (h *host) feedReads(path string) int32 {
+	if path == "/a" {
+		return h.aReads.Load()
+	}
+	return h.bReads.Load()
 }
 
 func newHost(t *testing.T) *host {
 	h := &host{}
 	h.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/list" {
+		switch r.URL.Path {
+		case "/list":
 			h.listReads.Add(1)
+		case "/a":
+			h.aReads.Add(1)
+		case "/b":
+			h.bReads.Add(1)
 		}
 		if _, ok := h.broken.Load(r.URL.Path); ok {
 			http.Error(w, "broken", http.StatusInternalServerError)
@@ -92,8 +107,10 @@ func TestCurrentRefreshesOnlyWhenExpired(t *testing.T) {
 		t.Errorf("episodes = %s", s.Episodes)
 	}
 	// Both feeds have the same title, but not the same artwork.
-	if s.ImageURL("show") != h.URL+"/art/a" || s.ImageURL("show-2") != h.URL+"/art/b" {
-		t.Errorf("artwork = %v", s.artwork)
+	for _, path := range []string{"/a", "/b"} {
+		if got := s.artwork[feedID(h.URL+path)]; got != h.URL+"/art"+path {
+			t.Errorf("artwork of %s = %q", path, got)
+		}
 	}
 
 	now = time.Date(2026, 1, 15, 16, 59, 0, 0, eastern)
@@ -105,6 +122,34 @@ func TestCurrentRefreshesOnlyWhenExpired(t *testing.T) {
 	current(t, l)
 	if n := h.listReads.Load(); n != 2 {
 		t.Errorf("did not refresh at 5 PM")
+	}
+}
+
+func TestImageURLFetchesOnlyOneFeed(t *testing.T) {
+	h := newHost(t)
+	now := time.Date(2026, 1, 15, 12, 0, 0, 0, eastern)
+	l := h.library(&now)
+	id := feedID(h.URL + "/b")
+
+	got, err := l.ImageURL(t.Context(), id)
+	if err != nil || got != h.URL+"/art/b" {
+		t.Errorf("ImageURL = %q, %v", got, err)
+	}
+	if a, b := h.feedReads("/a"), h.feedReads("/b"); a != 0 || b != 1 {
+		t.Errorf("fetched feed a %d times and feed b %d times, want 0 and 1", a, b)
+	}
+
+	// Once the feeds have been fetched, nothing more has to be.
+	current(t, l)
+	if _, err := l.ImageURL(t.Context(), id); err != nil {
+		t.Error(err)
+	}
+	if n := h.feedReads("/b"); n != 2 {
+		t.Errorf("fetched feed b %d times, want 2", n)
+	}
+
+	if _, err := l.ImageURL(t.Context(), "other"); !errors.Is(err, ErrNoArtwork) {
+		t.Errorf("unknown feed: %v", err)
 	}
 }
 

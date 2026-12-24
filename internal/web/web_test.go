@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/png"
@@ -26,7 +27,7 @@ func newSite(t *testing.T, listPath string) http.Handler {
 			fmt.Fprintf(w, "%[1]s/good\n%[1]s/bad\n", feeds.URL)
 		case "/good", "/bad":
 			name := r.URL.Path[1:]
-			fmt.Fprintf(w, `<rss><channel><title>%s</title><image><url>%s/%[1]s.png</url></image></channel></rss>`, name, feeds.URL)
+			fmt.Fprintf(w, `<rss><channel><title>%s</title><image><url>%s/%[1]s.png</url></image><item/></channel></rss>`, name, feeds.URL)
 		case "/good.png":
 			w.Write(art.Bytes())
 		default:
@@ -38,6 +39,22 @@ func newSite(t *testing.T, listPath string) http.Handler {
 		"index.html":      {Data: []byte("<title>Typod</title>")},
 		"assets/index.js": {Data: []byte("1")},
 	})
+}
+
+// artworkPaths returns the addresses of the good and bad feeds' artwork.
+func artworkPaths(t *testing.T, site http.Handler) (good, bad string) {
+	var episodes []struct{ FeedTitle, ArtworkSrc string }
+	if err := json.NewDecoder(get(site, "/data/episodes.json").Body).Decode(&episodes); err != nil {
+		t.Fatal(err)
+	}
+	for _, ep := range episodes {
+		if ep.FeedTitle == "good" {
+			good = "/" + ep.ArtworkSrc
+		} else {
+			bad = "/" + ep.ArtworkSrc
+		}
+	}
+	return good, bad
 }
 
 func get(h http.Handler, path string, header ...string) *http.Response {
@@ -52,6 +69,7 @@ func get(h http.Handler, path string, header ...string) *http.Response {
 
 func TestHandler(t *testing.T) {
 	site := newSite(t, "/list")
+	good, bad := artworkPaths(t, site)
 	for _, tt := range []struct {
 		path, contentType, cache string
 		status                   int
@@ -61,10 +79,10 @@ func TestHandler(t *testing.T) {
 		{"/assets/missing.js", "text/plain", "", 404},
 		{"/healthz", "text/plain", "", 200},
 		{"/data/episodes.json", "application/json", "public, max-age=0, s-maxage=", 200},
-		{"/data/artwork/good-96.webp", "image/webp", cacheArtwork, 200},
-		{"/data/artwork/good-48.webp", "image/webp", cacheArtwork, 200},
-		{"/data/artwork/bad-96.webp", "text/html", cacheBriefly, 302},
-		{"/data/artwork/good-97.webp", "text/plain", "", 404},
+		{good, "image/webp", cacheArtwork, 200},
+		{strings.Replace(good, "-96", "-48", 1), "image/webp", cacheArtwork, 200},
+		{bad, "text/html", cacheBriefly, 302},
+		{strings.Replace(good, "-96", "-97", 1), "text/plain", "", 404},
 		{"/data/artwork/other-96.webp", "text/plain", "", 404},
 	} {
 		res := get(site, tt.path)
@@ -75,7 +93,7 @@ func TestHandler(t *testing.T) {
 			t.Errorf("%s: %d %v", tt.path, res.StatusCode, res.Header)
 		}
 	}
-	if loc := get(site, "/data/artwork/bad-96.webp").Header.Get("Location"); !strings.HasSuffix(loc, "/bad.png") {
+	if loc := get(site, bad).Header.Get("Location"); !strings.HasSuffix(loc, "/bad.png") {
 		t.Errorf("artwork that can't be converted redirects to %q", loc)
 	}
 

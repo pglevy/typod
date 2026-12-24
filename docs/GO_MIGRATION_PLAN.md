@@ -23,9 +23,8 @@ Status: **live at https://typod.vercel.app since 2026-12-24.**
 > Remaining: delete the Deno Deploy app (phase 7), and connect the GitHub repo to the Vercel project so
 > that pushes deploy. So far it has been deployed with `vercel deploy --prod`.
 >
-> Known issue: Vercel may start a separate instance for each simultaneous request, and each new instance
-> fetches every feed. When no artwork is in the CDN cache, one page load fetches all the feeds about
-> once per podcast.
+> Vercel may start a separate instance for each simultaneous request. An image request therefore names
+> its feed, so that a new instance fetches only that feed, and nothing is fetched at startup.
 
 This is also the first Go project; the GroceryGetter migration (see that repo's
 `docs/GO_MIGRATION_PLAN.md`) reuses the setup and deploy pipeline learned here.

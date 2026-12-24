@@ -38,12 +38,9 @@ func main() {
 		log.Fatal(err)
 	}
 
-	lib := library.New(listURL)
-	go lib.Current() // get a head start while the page loads
-
 	srv := &http.Server{
 		Addr:              ":" + port,
-		Handler:           web.Handler(lib, dist),
+		Handler:           web.Handler(library.New(listURL), dist),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

@@ -9,10 +9,13 @@ package library
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 	_ "time/tzdata" // the host may not have time zone data
@@ -57,7 +60,7 @@ type Snapshot struct {
 	Updated  time.Time // when the feeds were fetched
 	Expires  time.Time // when to fetch them again
 
-	artwork map[string]string // feed slug to original image URL
+	artwork map[string]string // feed ID to original image URL
 }
 
 // Library fetches the feeds named in a list and keeps the latest result.
@@ -156,10 +159,11 @@ func (l *Library) refresh(ctx context.Context) (*Snapshot, error) {
 		}
 		feeds[url] = f
 
-		source := feed.Source{Feed: f, Slug: uniqueSlug(f.Title, next.artwork)}
-		next.artwork[source.Slug] = f.ImageURL
+		source := feed.Source{Feed: f, Slug: feed.Slug(f.Title)}
 		if f.ImageURL != "" {
-			source.ArtworkSrc = "data/artwork/" + source.Slug + "-96.webp"
+			id := feedID(url)
+			next.artwork[id] = f.ImageURL
+			source.ArtworkSrc = "data/artwork/" + id + "-96.webp"
 		}
 		sources = append(sources, source)
 	}
@@ -183,24 +187,45 @@ func (l *Library) refresh(ctx context.Context) (*Snapshot, error) {
 	return next, nil
 }
 
-// uniqueSlug returns a slug for title that isn't a key of taken.
-func uniqueSlug(title string, taken map[string]string) string {
-	base := feed.Slug(title)
-	if base == "" {
-		base = "podcast"
-	}
-	slug := base
-	for n := 2; ; n++ {
-		if _, ok := taken[slug]; !ok {
-			return slug
-		}
-		slug = fmt.Sprintf("%s-%d", base, n)
-	}
+// feedID returns a short name for a feed that is safe to use in a URL.
+func feedID(feedURL string) string {
+	sum := sha256.Sum256([]byte(feedURL))
+	return hex.EncodeToString(sum[:6])
 }
 
-// ImageURL returns the address of a feed's full-size artwork, or "" if there is
-// no such feed or it has none.
-func (s *Snapshot) ImageURL(slug string) string { return s.artwork[slug] }
+// ErrNoArtwork means that there is no such feed, or that it has no artwork.
+var ErrNoArtwork = errors.New("no such artwork")
+
+// ImageURL returns the address of the full-size artwork of the feed with the
+// given ID. If the feeds haven't been fetched yet it fetches only that one,
+// because a host may start a new server for every image on the page.
+func (l *Library) ImageURL(ctx context.Context, id string) (string, error) {
+	l.mu.Lock()
+	current := l.current
+	l.mu.Unlock()
+	if current != nil {
+		if url := current.artwork[id]; url != "" {
+			return url, nil
+		}
+	}
+
+	urls, err := feed.FetchList(ctx, l.listURL)
+	if err != nil {
+		return "", fmt.Errorf("fetching the feed list: %w", err)
+	}
+	i := slices.IndexFunc(urls, func(url string) bool { return feedID(url) == id })
+	if i < 0 {
+		return "", ErrNoArtwork
+	}
+	f, err := feed.Fetch(ctx, urls[i])
+	if err != nil {
+		return "", err
+	}
+	if f.ImageURL == "" {
+		return "", ErrNoArtwork
+	}
+	return f.ImageURL, nil
+}
 
 // Thumbnail returns the image at url as a WebP of size x size pixels.
 func (l *Library) Thumbnail(ctx context.Context, url string, size int) ([]byte, error) {
