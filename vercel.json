@@ -1,0 +1,5 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "go",
+  "buildCommand": "npm ci && npm test && npm run build && go test ./... && go build -ldflags '-s -w' -o $VERCEL_OUTPUT_FILE ."
+}

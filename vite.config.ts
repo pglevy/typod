@@ -1,5 +1,9 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  base: '/typod',
+  base: '/',
+  server: {
+    // The Go server provides the podcast data.
+    proxy: { '/data': 'http://localhost:3000' },
+  },
 });

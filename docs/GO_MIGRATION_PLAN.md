@@ -1,6 +1,26 @@
-# Plan: Typod backend in Go, hosted on Fly.io
+# Plan: Typod backend in Go
 
-Status: **planning only, not started.**
+Status: **built and tested locally; not deployed yet.**
+
+> **Changed on 2026-12-24: Vercel instead of Fly.io.** The GroceryGetter Go spike already runs on
+> Vercel, and the account and CLI are set up. The rest of this document is the original Fly.io plan.
+> What differs in the code:
+>
+> - **No scheduler.** A Vercel server doesn't run between requests. Data expires at 5 PM ET, and the
+>   first request after that fetches the feeds again. All 8 feeds take about 0.6 seconds.
+> - **Nothing is written to disk.** Data is kept in memory, and Vercel's CDN caches responses. A new
+>   instance fetches the feeds again. This settles the open question about where last good data lives:
+>   in memory, plus the CDN's copy for up to a day if the feeds can't be fetched.
+> - **Artwork is converted when it is first requested**, not during the refresh.
+> - **No Dockerfile, `fly.toml` or deploy workflow.** `vercel.json` has the build command, which also
+>   runs the tests.
+> - **No sample data in `public/data/`.** The Vite dev server passes `/data` on to the Go server.
+>
+> Phase results: `gen2brain/vpx` works for WebP (pure Go, sizes close to `sharp`'s). Compared with the
+> TypeScript script on the real feeds, all 74 episodes matched in the same order; the only differences
+> were trailing whitespace and entities such as `&#038;`, which Go decodes and the old script didn't.
+>
+> Remaining: deploy (phase 6), and delete the Deno Deploy app (phase 7).
 
 This is also the first Go project; the GroceryGetter migration (see that repo's
 `docs/GO_MIGRATION_PLAN.md`) reuses the setup and deploy pipeline learned here.

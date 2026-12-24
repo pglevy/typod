@@ -8,24 +8,20 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
-dist
+dist/*
+!dist/.gitkeep
+/typod
+.vercel
 dist-ssr
 *.local
 .vite
 .playwright-mcp
 
 # Environment
-.env
-
-# Deno
-deno.lock
+.env*
 
 # TypeScript build artifacts
 *.tsbuildinfo
-
-# Generated data
-public/data/artwork/
-public/data/episodes.json
 
 # Editor directories and files
 .vscode/*
