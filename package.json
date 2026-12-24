@@ -1,0 +1,17 @@
+{
+  "name": "typod",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "jsdom": "^28.1.0",
+    "typescript": "^6.0.3",
+    "vite": "^7.2.4",
+    "vitest": "^4.1.10"
+  }
+}
